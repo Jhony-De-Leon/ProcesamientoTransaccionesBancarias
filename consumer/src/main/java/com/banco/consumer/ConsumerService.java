@@ -13,6 +13,8 @@ public class ConsumerService {
             "BI",
     };
 
+    private static final String COLA_RECHAZADOS = "cola_rechazados";
+
     public void iniciar() throws Exception {
 
         ConnectionFactory factory = new ConnectionFactory();
@@ -22,6 +24,8 @@ public class ConsumerService {
         Channel channel = connection.createChannel();
 
         Gson gson = new Gson();
+
+        channel.queueDeclare(COLA_RECHAZADOS, true, false, false, null);
 
         for(String cola : COLAS){
 
@@ -33,26 +37,46 @@ public class ConsumerService {
 
                 String mensaje = new String(delivery.getBody(), "UTF-8");
 
-                System.out.println("Mensaje recibido: " + mensaje);
-
                 Transaccion t = gson.fromJson(mensaje, Transaccion.class);
-                
-                t.setIdTransaccion(t.getIdTransaccion() + "#JhonyDeLeon#" + UUID.randomUUID());
 
-                t.setNombre("Jhony De León"); 
-                t.setCarnet("0905-24-22282");
+                System.out.println("\nCola atendida: " + cola);
+                System.out.println("Procesando ID: " + t.getIdTransaccion());
 
-               boolean enviado = ApiClient.enviarTransaccion(t);
+                if(t.getMonto() > 4000){
 
-                if(enviado){
+                    System.out.println("ID Transaccion: " + t.getIdTransaccion());
+                    System.out.println("Monto: Q" + t.getMonto());
+                    System.out.println("Estado: RECHAZADA");
+
+                    channel.basicPublish("", COLA_RECHAZADOS, null, mensaje.getBytes());
+
+                    System.out.println("Transacción enviada a cola_rechazados");
 
                     channel.basicAck(delivery.getEnvelope().getDeliveryTag(), false);
-                    System.out.println("ACK enviado exitosamente");
 
                 }else{
 
-                    System.out.println("Error en POST, no se confirma mensaje");
+                    t.setIdTransaccion(t.getIdTransaccion() + "#JhonyDeLeon#" + UUID.randomUUID());
 
+                    t.setNombre("Jhony De León"); 
+                    t.setCarnet("0905-24-22282");
+
+                    System.out.println("ID Transaccion: " + t.getIdTransaccion());
+                    System.out.println("Monto: Q" + t.getMonto());
+                    System.out.println("Estado: ACEPTADA");
+
+                    boolean enviado = ApiClient.enviarTransaccion(t);
+
+                    if(enviado){
+
+                        channel.basicAck(delivery.getEnvelope().getDeliveryTag(), false);
+                        System.out.println("ACK enviado exitosamente");
+
+                    }else{
+
+                        System.out.println("Error en POST, no se confirma mensaje");
+
+                    }
                 }
 
             };
